@@ -8,6 +8,10 @@ Instrument your agent with three lines of Python, see every trace in a dashboard
 
 > The API runs on Render's free tier and sleeps after inactivity — the first request may take ~30s to wake it.
 
+![Loupe demo: a failed CineRater run, the span that caused it, a replay from that span through the real tools, and the diff](docs/demo.gif)
+
+*50 seconds, recorded on the live instance. [MP4 version](docs/demo.mp4).*
+
 ---
 
 ## Why Loupe
@@ -36,15 +40,30 @@ appears on that span, because something ran after it.
 
 ![Trace detail — the failed run and the span that caused it](docs/trace-detail.png)
 
-**3. Change that one output to `2023` and re-run from there.** The branch is compared
-against the original from the branch point onward:
+**3. Change that one output to `2024` and re-run the agent from there.** `loupe replay`
+re-runs it in your own process: spans before the edit stay frozen, and everything after it
+executes for real. The real `search_movies` now finds *Dune: Part Two*, `get_movie_details`
+runs, and the run that crashed completes. The branch is compared against the original from
+the branch point onward:
 
-![Branch diff — error to success](docs/branch-fixed.png)
+![Branch diff — SDK-side replay, error to success through the real tools](docs/branch-fixed.png)
 
-A server-side branch re-runs LLM calls but leaves tools as dry-run ghosts, which is why
-`search_movies` above shows what it *would have* called. For a branch where the edit flows
-through the real tools, `loupe.replay` runs it from your own code — here a parse step
-branched from `Sci-Fi` → `Comedy` changes the final recommendation (Dune → Poor Things):
+```bash
+loupe replay --agent examples.cinerater.failing_demo:recommend_unchecked \
+  --trace <failed_trace_id> --span <parse_span_id> \
+  --output '{"content": "{\"genre\":\"Sci-Fi\",\"year\":2024}"}'
+```
+
+The year matters: the catalogue has Sci-Fi films from 2022, 2024 and 2025, but none from
+2023, and a real replay with `2023` still crashes. A replay that runs the real tools is the
+only kind that can tell you that.
+
+The dashboard's **Branch from here** button is a server-side *preview*. It re-runs LLM
+calls, but it cannot run your tools, so tool spans pass through their recorded outputs.
+That is useful for seeing what an LLM step would say. It does not prove that a fix works.
+
+Another SDK-side replay: a parse step branched from `Sci-Fi` → `Comedy` changes the final
+recommendation (Dune → Poor Things):
 
 ![Branch diff — header, deltas, and the edited span](docs/branch-diff-1.png)
 ![Branch diff — the change propagating downstream](docs/branch-diff-2.png)
