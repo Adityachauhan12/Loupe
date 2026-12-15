@@ -80,3 +80,6 @@ server/alembic.ini.local
 
 # Stray macOS screenshots dropped in the repo root
 Screenshot *.png
+
+# local QA screenshots and run logs (not committed)
+qa-artifacts/
