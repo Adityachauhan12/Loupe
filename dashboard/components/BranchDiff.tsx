@@ -7,6 +7,7 @@ import {
   Zap,
   Coins,
   Clock,
+  Eye,
 } from "lucide-react";
 import type { SpanOut, TraceDetail } from "@/lib/api";
 import { alignFromBranch, type BranchKind, type DiffPair } from "@/lib/diff";
@@ -46,6 +47,30 @@ function StatusChangeBanner({
   original: TraceDetail;
   branched: TraceDetail;
 }) {
+  // A server-side branch never verifies a fix (B14 / L-018): say so, rather
+  // than letting error → preview read as a status change worth celebrating.
+  if (branched.status === "preview") {
+    return (
+      <div className="flex items-start gap-2.5 border-b border-primary/30 bg-gradient-to-r from-primary-soft/30 to-transparent px-4 py-3 text-primary">
+        <Eye className="mt-0.5 size-5 shrink-0" />
+        <div className="space-y-0.5">
+          <p className="text-sm font-semibold">
+            Preview only. This does not show whether the fix works
+            <span className="ml-2 font-mono text-xs font-normal opacity-80">
+              {original.status} → preview
+            </span>
+          </p>
+          <p className="text-xs leading-relaxed text-muted">
+            The LLM steps re-ran without an error. Your tools and your own code did not run,
+            so a crash in them could not happen here. To check the fix for real, run{" "}
+            <code className="rounded bg-surface-2 px-1 font-mono text-[11px] text-fg">loupe replay</code>{" "}
+            from your code.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   if (original.status === branched.status) return null;
 
   const fixed = original.status === "error" && branched.status === "success";
@@ -189,7 +214,7 @@ function SideError({ span, label }: { span: SpanOut | undefined; label: string }
 
 const KIND_LABEL: Record<BranchKind, string> = {
   sdk: "SDK-side replay · edit propagated through real tools",
-  server: "Server-side branch · downstream tools dry-run (edit not propagated)",
+  server: "Server-side preview · LLM calls re-ran; tools and your code did not (edit not propagated)",
   unknown: "Branch",
 };
 

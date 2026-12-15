@@ -3,6 +3,7 @@ import {
   XCircle,
   Loader2,
   CircleHelp,
+  Eye,
   Sparkles,
   Wrench,
   Braces,
@@ -24,6 +25,9 @@ const STATUS: Record<
 > = {
   success: { icon: CheckCircle2, cls: "bg-success/12 text-success border-success/25" },
   error: { icon: XCircle, cls: "bg-error/12 text-error border-error/25" },
+  // Server-side branch (B14): LLM steps re-ran, tools and agent code did not, so
+  // it can show what the model would say but cannot prove a fix. Not green.
+  preview: { icon: Eye, cls: "bg-primary-soft/30 text-primary border-primary/30" },
   running: {
     icon: Loader2,
     cls: "bg-warning/12 text-warning border-warning/25",

@@ -68,7 +68,8 @@ export function BranchEditor({
           ghosts, so the edit won&apos;t propagate through tools. For a true branch
           where the edit flows through real tools, run{" "}
           <code className="rounded bg-surface-2 px-1 font-mono text-[10px]">loupe replay</code>{" "}
-          from your code.
+          from your code. The result is labelled{" "}
+          <span className="font-medium text-fg">preview</span>: it can&apos;t prove a fix.
         </p>
       </div>
       <textarea

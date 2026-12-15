@@ -43,6 +43,7 @@
 | B10 | Embedded outbound worker (server-side branch runs real tools) — B1 option (3) | 🔵 PLANNED (future) |
 | **B11** | **PII / secret redaction — before capture and before the judge** | 🟡 OPEN (needs decision) |
 | **B13** | **Retired provider models break replay of old traces** | ✅ RESOLVED → (B) fallback model + honest label |
+| **B14** | **Server-side branch claimed "fixed" when it could not know** | ✅ RESOLVED → (A) `preview` status + plain banner |
 
 ---
 
@@ -759,6 +760,55 @@ false "regressed" verdicts — which is the whole of v2.2.
 demo ("this ran on a substituted model"). Accepted: an honest extra sentence beats a
 silent one. Re-seeding the demo traces (option A) remains available on top, and would make
 the recording cleaner without changing the engine behaviour.
+
+---
+
+### B14 — A server-side branch claimed "fixed" when it could not know ✅ RESOLVED → (A) `preview` status
+
+**Found while recording the killer demo, 2026-12-15 (L-018).** The demo said: branch the
+failed CineRater run, change the parsed year from 1997 to 2023, and the dashboard reads
+*"Branch fixed the run: error → success"*. It did read that. But the catalogue has no 2023
+Sci-Fi film, and a real `loupe replay` with 2023 still raised `IndexError` (production
+branch `e3d473f4`). The README had shipped that claim since September.
+
+**Why it happened.** `_run_branch` started from `status = "success"` and only an LLM
+failure changed it. By design (B1, B6) the server can't run user code. Tools pass through
+their stored outputs or become dry-run ghosts, and the agent's own code between spans
+never runs. The crash was in that code (`detailed[0]` on an empty list), so it could not
+recur on the server. "Success" only meant that no LLM call failed. The dashboard showed it
+as "the fix worked".
+
+**Options considered:**
+
+- **(A) A distinct `preview` status.** Server branches finish as `preview`, or `error` if
+  an LLM call fails. The badge and the diff banner say plainly that it is not a verdict.
+  An Alembic data migration relabels existing server branches, which is reversible.
+- **(B) Keep `success`, soften only the diff banner.** Smaller, but the trace page and the
+  badge still show a green "Success" for a run that proved nothing.
+- **(C) Run the real tools on the server.** That is B10, the embedded outbound worker.
+  It would make the verdict real, but it means running user code on our server and breaks
+  the B6 boundary. It is still the long-term answer, not this fix.
+- **(D) Remove "Branch from here".** Honest, but it throws away the useful part: seeing
+  what an LLM step says with a different input.
+
+**Decision: (A).** A status should mean what it says. `success` is now written only by
+runs that executed the real code: live traces and SDK-side replays. `preview` is a
+first-class value, so a filter, a badge or a future suite check can't mistake it for a pass.
+
+**Scope.** Only `_run_branch`. Prompt/model replay (`_run_replay`, also behind suites)
+has the same blind spot for tools. Its output is judged on the LLM text, which it does
+produce faithfully, so it is left alone. It is worth a look if replays start being read
+as fix verification.
+
+**Migration `2bb6cea9f696`** relabels `success` → `preview` for traces with
+`branched_from_trace_id` set and either `replay_mode='server'`, or no mode plus a
+`dry_run` / `stored_passthrough` span marker (the same rule as `lib/diff.ts`). Old
+branches with no markers at all are left alone, because they can't be proven to be server
+branches. It also updates `replays.diff_summary.status` (B2/B3 consistency).
+
+**Cost:** one more status value for every consumer to know. The demo now needs the CLI
+for its payoff moment, because the dashboard button can no longer supply a fake one.
+Accepted: the demo now holds up when someone asks "what did the tool actually return?".
 
 ---
 

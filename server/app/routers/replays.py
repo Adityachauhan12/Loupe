@@ -571,7 +571,12 @@ async def _run_branch(
         id_map: dict[uuid.UUID, uuid.UUID] = {}
         total_tokens = 0
         total_cost = Decimal("0")
-        branch_status = "success"
+        # "preview", never "success" (B14 / L-018). This engine re-runs LLM calls
+        # only: tools pass through their stored outputs and the agent's own code
+        # never runs, so a crash in that code cannot recur here. Reporting
+        # "success" told users a fix worked when a real run still crashed (the
+        # CineRater 1997 -> 2023 edit). Only an LLM failure sets "error" below.
+        branch_status = "preview"
         trace_error: dict[str, Any] | None = None
         final_output: dict[str, Any] | None = None
 

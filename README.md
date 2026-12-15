@@ -60,7 +60,8 @@ only kind that can tell you that.
 
 The dashboard's **Branch from here** button is a server-side *preview*. It re-runs LLM
 calls, but it cannot run your tools, so tool spans pass through their recorded outputs.
-That is useful for seeing what an LLM step would say. It does not prove that a fix works.
+That is useful for seeing what an LLM step would say. It does not prove that a fix works,
+so it finishes as **preview**, never "success".
 
 Another SDK-side replay: a parse step branched from `Sci-Fi` → `Comedy` changes the final
 recommendation (Dune → Poor Things):

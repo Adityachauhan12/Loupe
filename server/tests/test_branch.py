@@ -158,7 +158,7 @@ async def test_branch_freezes_before_overrides_at_ghosts_after(project, db):
         )
 
     trace, by_name = await _load(sf, new_trace_id)
-    assert trace.status == "success"
+    assert trace.status == "preview"
     assert len(by_name) == 4
     # before: frozen
     assert by_name["list_issues"].output == {"issues": [1, 2, 3]}
@@ -201,7 +201,7 @@ async def test_branch_reexecutes_llm_after_branch(project, db):
         )
 
     trace, by_name = await _load(sf, new_trace_id)
-    assert trace.status == "success"
+    assert trace.status == "preview"
     # branch point uses the edit
     assert by_name["classify_a"].output == {"content": "edited-a"}
     # downstream llm re-run with the mocked provider response
@@ -250,7 +250,7 @@ async def test_branch_falls_back_when_the_model_is_retired(project, db):
         )
 
     trace, by_name = await _load(sf, new_trace_id)
-    assert trace.status == "success"
+    assert trace.status == "preview"
     assert calls == ["llama-3.3-70b-versatile", "openai/gpt-oss-120b"], calls
 
     b = by_name["classify_b"]
@@ -373,7 +373,7 @@ async def test_branch_llm_passthrough_when_server_replay_disabled(project, db):
         )
 
     trace, by_name = await _load(sf, new_trace_id)
-    assert trace.status == "success"
+    assert trace.status == "preview"
     groq_mock.assert_not_called()  # no live call, no key spend
     # downstream llm kept its stored output, marked as a passthrough
     assert by_name["classify_b"].output == {"content": "old-b"}
@@ -518,3 +518,44 @@ async def test_branch_endpoint_requires_auth(unauthed_client):
         json={"span_id": str(uuid.uuid4()), "new_output": {"x": 1}},
     )
     assert resp.status_code == 401
+
+
+async def test_branch_of_failed_run_is_a_preview_not_a_fix(project, db):
+    """L-018 / B14: the CineRater case. The run crashed in the agent's own code
+    after `search_movies` came back empty. Editing the parse span's year cannot
+    be verified on the server — the tool passes through its stored (empty)
+    output and the crashing code never runs — so the branch must say "preview",
+    never "success". It used to say "Branch fixed the run" for a year (2023)
+    that still crashes when the real agent runs."""
+    sf = async_sessionmaker(make_engine(), expire_on_commit=False)
+    spans = [
+        _span("groq.chat", "llm", 0, model="openai/gpt-oss-120b", provider="groq",
+              input={"messages": [{"role": "user", "content": "sci-fi classic from 1997"}]},
+              output={"content": '{"genre":"Sci-Fi","year":1997}'}),
+        _span("search_movies", "tool", 1, replay_policy="live",
+              input={"genre": "Sci-Fi", "year": 1997},
+              output={"count": 0, "movies": []}),
+    ]
+    original, new_trace_id, replay_id = await _seed(sf, project.id, spans)
+    async with sf() as s:
+        o = await s.get(Trace, original.id)
+        o.status, o.error = "error", {"type": "IndexError", "message": "list index out of range"}
+        await s.commit()
+
+    with patch("app.routers.replays.SessionLocal", new=sf):
+        await _run_branch(
+            replay_id=replay_id, new_trace_id=new_trace_id,
+            original_trace_id=original.id, branch_span_id=spans[0].id,
+            new_output={"content": '{"genre":"Sci-Fi","year":2023}'}, project_id=project.id,
+        )
+
+    trace, by_name = await _load(sf, new_trace_id)
+    assert trace.status == "preview"
+    assert trace.status != "success"
+    # The reason it can't be a verdict: the tool did not see the edit.
+    assert by_name["search_movies"].output == {"count": 0, "movies": []}
+    assert by_name["search_movies"].extra_metadata["replay"] == "stored_passthrough"
+    # The replays row agrees with the trace (B3 consistency).
+    async with sf() as v:
+        r = await v.get(Replay, replay_id)
+        assert r.diff_summary["status"] == "preview"
